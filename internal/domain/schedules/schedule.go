@@ -3,6 +3,7 @@ package schedules
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"sort"
 	"time"
@@ -398,6 +399,8 @@ func CalendarScheduleFromCycled(eduGroupID uuid.UUID, semester int, cycled *Cycl
 
 	svc := NewScheduleService()
 
+	logger := slog.Default()
+
 	var items []ScheduleItem
 	for d := cycled.StartDate; !d.After(cycled.EndDate); d = d.AddDate(0, 0, 1) {
 		if d.Weekday() == time.Sunday || cycled.isPracticeDate(d) {
@@ -407,6 +410,20 @@ func CalendarScheduleFromCycled(eduGroupID uuid.UUID, semester int, cycled *Cycl
 		dateItems, err := svc.ListScheduleItemByDate(cycled, educationStartDate, d)
 		if err != nil {
 			return nil, fmt.Errorf("get item for date %s error: %w", d.Format(time.DateOnly), err)
+		}
+		if len(dateItems) != 0 {
+			logger.Info(dateItems[0].Date.String(),
+				dateItems[0].Discipline,
+				*dateItems[0].Weektype,
+				dateItems[0].Weekday.String(),
+				*dateItems[0].Weeknum)
+			if len(dateItems) >= 1 {
+				logger.Info(dateItems[1].Date.String(),
+					dateItems[1].Discipline,
+					*dateItems[1].Weektype,
+					dateItems[1].Weekday.String(),
+					*dateItems[1].Weeknum)
+			}
 		}
 
 		if len(dateItems) > 0 {
