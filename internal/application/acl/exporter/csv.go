@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"schedule-generator/internal/common"
 	"schedule-generator/internal/domain/schedules"
 	"strconv"
 )
@@ -53,7 +54,19 @@ var calendarCsvHeader = []string{
 	"Lesson_Num",              // leaved empty
 }
 
-type scheduleItemHandler func(ctx context.Context, groupNumber string, item schedules.ScheduleItem) ([]string, error)
+var excludedDates = map[string]struct{}{
+	"01-01": {}, "01-02": {}, "01-03": {}, "01-04": {}, "01-05": {},
+	"01-06": {}, "01-07": {}, "01-08": {}, "01-09": {}, "01-10": {},
+	"02-23": {},
+	"03-08": {},
+	"05-01": {},
+	"05-09": {},
+	"11-04": {},
+	"11-23": {},
+	"12-31": {},
+}
+
+type scheduleItemHandler func(ctx context.Context, groupNumber string, item schedules.ScheduleItem, forMessenger bool) ([]string, error)
 
 type csvExporter struct {
 	repo      ExporterRepository
@@ -61,7 +74,7 @@ type csvExporter struct {
 	logger    *slog.Logger
 }
 
-func (exp *csvExporter) Export(ctx context.Context, schedule *schedules.Schedule, dst io.Writer) error {
+func (exp *csvExporter) Export(ctx context.Context, schedule *schedules.Schedule, dst io.Writer, forMessenger bool) error {
 	var header []string
 	var handler scheduleItemHandler
 	var listItems []schedules.ScheduleItem
@@ -94,7 +107,14 @@ func (exp *csvExporter) Export(ctx context.Context, schedule *schedules.Schedule
 	stream.Write(header)
 
 	for _, item := range listItems {
-		row, err := handler(ctx, group.Number, item)
+		if item.Date != nil {
+			monthDay := common.NormalizeTimezone(*item.Date)[5:]
+			if _, ok := excludedDates[monthDay]; ok {
+				continue
+			}
+		}
+
+		row, err := handler(ctx, group.Number, item, forMessenger)
 		if err != nil {
 			logger.Error("Handler schedule item error", "error", err)
 			return err
@@ -107,7 +127,7 @@ func (exp *csvExporter) Export(ctx context.Context, schedule *schedules.Schedule
 	return nil
 }
 
-func (exp *csvExporter) cycledScheduleItemHandler(ctx context.Context, groupNumber string, item schedules.ScheduleItem) ([]string, error) {
+func (exp *csvExporter) cycledScheduleItemHandler(ctx context.Context, groupNumber string, item schedules.ScheduleItem, _ bool) ([]string, error) {
 	var weekType string
 
 	if item.Weektype != nil {
@@ -159,10 +179,12 @@ func (exp *csvExporter) cycledScheduleItemHandler(ctx context.Context, groupNumb
 	}, nil
 }
 
-func (exp *csvExporter) calendarScheduleItemHandler(ctx context.Context, groupNumber string, item schedules.ScheduleItem) ([]string, error) {
+func (exp *csvExporter) calendarScheduleItemHandler(ctx context.Context, groupNumber string, item schedules.ScheduleItem, forMessenger bool) ([]string, error) {
 	var subgroup string
 	if item.Subgroup > 0 {
 		subgroup = strconv.FormatInt(int64(item.Subgroup), 10)
+	} else if forMessenger {
+		subgroup = "0"
 	}
 
 	teacher, err := exp.repo.GetTeacher(ctx, item.TeacherID)
@@ -185,30 +207,57 @@ func (exp *csvExporter) calendarScheduleItemHandler(ctx context.Context, groupNu
 		weeknum = strconv.FormatInt(int64(*item.Weeknum), 10)
 	}
 
-	return []string{
-		groupNumber,
-		strconv.FormatInt(int64(item.StudentsCount), 10),
-		strconv.FormatInt(int64(item.Weekday), 10),
-		strconv.FormatInt(int64(item.LessonNumber)+1, 10),
-		formCabinetAddress(item.Cabinet),
-		weeknum,
-		subgroup,
-		teacher.Name,
-		department.ExternalID,
-		item.Discipline,
-		lessonType,
-		item.Date.Format("02.01.2006"),
-		"",
-		teacher.ExternalID,
-		"",
-		"",
-		"",
-		"",
-		"",
-		"",
-		"",
-		"",
-	}, nil
+	if forMessenger {
+		return []string{
+			groupNumber,
+			strconv.FormatInt(int64(item.StudentsCount), 10),
+			strconv.FormatInt(int64(item.Weekday), 10),
+			strconv.FormatInt(int64(item.LessonNumber)+1, 10),
+			formCabinetAddress(item.Cabinet),
+			weeknum,
+			subgroup,
+			teacher.Name,
+			department.ExternalID,
+			item.Discipline,
+			lessonType,
+			item.Date.Format("02.01.2006"),
+			"",
+			teacher.ExternalID,
+			"",
+			"",
+			"",
+			"",
+			"",
+			department.ExternalID,
+			"2_1",
+			"0",
+		}, nil
+	} else {
+		return []string{
+			groupNumber,
+			strconv.FormatInt(int64(item.StudentsCount), 10),
+			strconv.FormatInt(int64(item.Weekday), 10),
+			strconv.FormatInt(int64(item.LessonNumber)+1, 10),
+			formCabinetAddress(item.Cabinet),
+			weeknum,
+			subgroup,
+			teacher.Name,
+			department.ExternalID,
+			item.Discipline,
+			lessonType,
+			item.Date.Format("02.01.2006"),
+			"",
+			teacher.ExternalID,
+			"",
+			"",
+			"",
+			"",
+			"",
+			"",
+			"",
+			"",
+		}, nil
+	}
 }
 
 func formLessonType(lessonType schedules.ItemLessonType) (string, error) {
