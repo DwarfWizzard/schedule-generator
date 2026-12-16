@@ -25,10 +25,10 @@ func (s *ScheduleService) ListScheduleItemByDate(schedule *CycledSchedule, educa
 		return nil, nil
 	}
 
-	days := int(date.Truncate(24*time.Hour).
-		Sub(educationStartDate.Truncate(24*time.Hour)).
-		Hours() / 24)
+	offset := (int(educationStartDate.Weekday()) + 6) % 7
+	weekstart := educationStartDate.Truncate(24*time.Hour).AddDate(0, 0, -offset)
 
+	days := int(date.Truncate(24*time.Hour).Sub(weekstart).Hours() / 24)
 	weekNumber := days/7 + 1
 
 	weekType := WeekTypeUneven
