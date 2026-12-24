@@ -13,12 +13,16 @@ const (
 	WeekTypeUneven Weektype = iota
 	WeekTypeEven
 	WeekTypeBoth
+	WeekTypeDateSpecific
 )
 
 var weektypeNames = []string{
 	"odd",
 	"even",
 	"both",
+	// TODO
+	// на фронте добавить обработку такого названия
+	"date",
 }
 
 func (w Weektype) String() string {

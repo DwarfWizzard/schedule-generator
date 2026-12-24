@@ -45,10 +45,21 @@ func (s *ScheduleService) ListScheduleItemByDate(schedule *CycledSchedule, educa
 
 	dayItems := schedule.ListItemByWeekday(weekday)
 	for _, item := range dayItems {
-		if *item.Weektype == weekType || *item.Weektype == WeekTypeBoth {
-			item.Date = &date
-			item.Weeknum = &weekNumber
-			result = append(result, item)
+		if item.Weektype == nil {
+			continue
+		}
+
+		switch *item.Weektype {
+		case WeekTypeDateSpecific:
+			if item.Date != nil && item.Date.Truncate(24*time.Hour).Equal(date.Truncate(24*time.Hour)) {
+				result = append(result, item)
+			}
+		default:
+			if *item.Weektype == weekType || *item.Weektype == WeekTypeBoth {
+				item.Date = &date
+				item.Weeknum = &weekNumber
+				result = append(result, item)
+			}
 		}
 	}
 

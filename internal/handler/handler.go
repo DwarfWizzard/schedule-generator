@@ -153,6 +153,8 @@ func (h *Handler) InitRouter() *echo.Echo {
 
 		schedules.POST("/:id/practices", h.AddSchedulePractices)
 		schedules.DELETE("/:id/practices", h.RemoveSchedulePractice)
+
+		schedules.GET("/disciplines", h.GetAllDisciplines)
 	}
 
 	cabinets := api.Group("/cabinets")

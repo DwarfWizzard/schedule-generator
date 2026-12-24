@@ -209,3 +209,20 @@ func (r *Repository) DeleteSchedule(ctx context.Context, id uuid.UUID) error {
 
 	return nil
 }
+
+func (r *Repository) GetAllDisciplines(ctx context.Context) ([]string, error) {
+	var disciplines []string
+
+	err := r.client.WithContext(ctx).Raw(`
+			SELECT DISTINCT schedule_items.discipline
+			FROM schedule_items
+			WHERE schedule_items.discipline IS NOT NULL AND schedule_items.discipline != ''
+			ORDER BY schedule_items.discipline ASC
+		`).Scan(&disciplines).Error
+
+	if err != nil {
+		return nil, err
+	}
+
+	return disciplines, nil
+}

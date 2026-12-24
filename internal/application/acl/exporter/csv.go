@@ -116,6 +116,8 @@ func (exp *csvExporter) cycledScheduleItemHandler(ctx context.Context, groupNumb
 			weekType = "Ч"
 		case schedules.WeekTypeUneven:
 			weekType = "Н"
+		case schedules.WeekTypeDateSpecific:
+			weekType = "По дате"
 		default:
 			//leave weektype empty
 		}

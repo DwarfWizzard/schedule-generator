@@ -31,6 +31,7 @@ type ScheduleUsecase interface {
 	ExportCycledScheduleAsCalendar(ctx context.Context, scheduleID uuid.UUID, format string, dst io.Writer, user *users.User) error
 	UpdateSchedule(ctx context.Context, input usecases.UpdateScheduleInput, user *users.User) (*usecases.UpdateScheduleOutput, error)
 	DeleteSchedule(ctx context.Context, scheduleID uuid.UUID, user *users.User) error
+	GetAllDisciplines(ctx context.Context) ([]string, error)
 }
 
 type ScheduleItem struct {
@@ -177,6 +178,8 @@ type AddScheduleItemRequest struct {
 	Weektype      *int8         `json:"weektype"`
 	LessonType    int8          `json:"lesson_type"`
 	CabinetID     uuid.UUID     `json:"cabinet_id"`
+	IsUnscheduled *bool         `json:"is_unscheduled"`
+	Date          *time.Time    `json:"date"`
 }
 
 // AddScheduleItem - POST /v1/schedules/:id/items
@@ -212,6 +215,8 @@ func (h *Handler) AddScheduleItem(c echo.Context) error {
 			Weektype:      item.Weektype,
 			LessonType:    item.LessonType,
 			CabinetID:     item.CabinetID,
+			IsUnscheduled: item.IsUnscheduled,
+			Date:          item.Date,
 		}
 	}
 
@@ -325,6 +330,7 @@ type RemoveScheduleItemRequest struct {
 	LessonNumber int8          `json:"lesson_number"`
 	Subgroup     int8          `json:"subgroup"`
 	Weektype     *int8         `json:"weektype"`
+	Date         *time.Time    `json:"date"`
 }
 
 // RemoveScheduleItem - DELETE /v1/schedules/:id/items
@@ -355,6 +361,7 @@ func (h *Handler) RemoveScheduleItem(c echo.Context) error {
 			LessonNumber: item.LessonNumber,
 			Subgroup:     item.Subgroup,
 			Weektype:     item.Weektype,
+			Date:         item.Date,
 		}
 	}
 
@@ -554,6 +561,18 @@ func (h *Handler) UpdateSchedule(c echo.Context) error {
 	}
 
 	return WrapResponse(http.StatusOK, scheduleDTOtoView(out.ScheduleDTO, out.EduGroupNumber)).Send(c)
+}
+
+func (h *Handler) GetAllDisciplines(c echo.Context) error {
+	ctx := c.Request().Context()
+
+	disciplines, err := h.schedule.GetAllDisciplines(ctx)
+	if err != nil {
+		h.logger.Error("Get all disciplines error", "error", err)
+		return err
+	}
+
+	return WrapResponse(http.StatusOK, disciplines).Send(c)
 }
 
 func scheduleDTOtoView(dto usecases.ScheduleDTO, eduGroupNumber string) Schedule {

@@ -131,7 +131,10 @@ func ScheduleFromSchema(schema *Schedule) *schedules.Schedule {
 		}
 
 		for _, item := range schema.Items {
-			if item.Weektype == nil {
+			weektype := int8(0)
+			if item.Weektype != nil {
+				weektype = *item.Weektype
+			} else if item.Date == nil {
 				continue
 			}
 
@@ -142,12 +145,13 @@ func ScheduleFromSchema(schema *Schedule) *schedules.Schedule {
 				item.StudentsCount,
 				item.LessonNumber,
 				item.Subgroup,
-				*item.Weektype,
+				weektype,
 				item.LessonType,
 				schedules.Cabinet{
 					Auditorium: item.CabinetAuditorium,
 					Building:   item.CabinetBuilding,
 				},
+				item.Date,
 			)
 
 			if err != nil {

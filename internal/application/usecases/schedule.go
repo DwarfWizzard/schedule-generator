@@ -253,6 +253,7 @@ type AddItemToScheduleInput struct {
 	LessonNumber  int8
 	Subgroup      int8
 	LessonType    int8
+	IsUnscheduled *bool
 }
 
 // AddItemToSchedule
@@ -292,8 +293,20 @@ func (uc *ScheduleUsecase) AddItemsToSchedule(ctx context.Context, scheduleID uu
 			return execerror.NewExecError(execerror.TypeInvalidInput, errors.New("missing weekday"))
 		}
 
-		if item.Weektype == nil {
+		if (item.IsUnscheduled == nil || !*item.IsUnscheduled) && item.Weektype == nil {
 			return execerror.NewExecError(execerror.TypeInvalidInput, errors.New("missing weektype"))
+		}
+		if item.IsUnscheduled != nil && *item.IsUnscheduled {
+			if item.Date == nil {
+				return execerror.NewExecError(execerror.TypeInvalidInput, errors.New("date is required for unscheduled lesson")).AddDetails("input_idx", strconv.Itoa(i))
+			}
+		}
+
+		var weektype int8
+		if item.Weektype != nil {
+			weektype = *item.Weektype
+		} else {
+			weektype = int8(schedules.WeekTypeBoth)
 		}
 
 		cabinet, err := repo.GetCabinet(ctx, item.CabinetID)
@@ -311,17 +324,33 @@ func (uc *ScheduleUsecase) AddItemsToSchedule(ctx context.Context, scheduleID uu
 			Auditorium: cabinet.Auditorium,
 		}
 
-		err = schedule.Cycled.AddItem(
-			item.Discipline,
-			item.TeacherID,
-			*item.Weekday,
-			item.StudentsCount,
-			item.LessonNumber,
-			item.Subgroup,
-			*item.Weektype,
-			item.LessonType,
-			cabinetValue,
-		)
+		if item.IsUnscheduled != nil && *item.IsUnscheduled {
+			err = schedule.Cycled.AddExtraItem(
+				item.Discipline,
+				item.TeacherID,
+				*item.Weekday,
+				item.Date,
+				item.StudentsCount,
+				item.LessonNumber,
+				item.Subgroup,
+				item.LessonType,
+				cabinetValue,
+			)
+		} else {
+			err = schedule.Cycled.AddItem(
+				item.Discipline,
+				item.TeacherID,
+				*item.Weekday,
+				item.StudentsCount,
+				item.LessonNumber,
+				item.Subgroup,
+				weektype,
+				item.LessonType,
+				cabinetValue,
+				nil,
+			)
+		}
+
 		if err != nil {
 			return execerror.NewExecError(execerror.TypeInvalidInput, err).AddDetails("input_idx", strconv.FormatInt(int64(i), 10))
 		}
@@ -588,19 +617,30 @@ func (uc *ScheduleUsecase) RemoveItemsFromSchedule(ctx context.Context, schedule
 	for _, item := range input {
 		switch schedule.Type {
 		case schedules.ScheduleTypeCycled:
-			if item.Weekday == nil {
-				return execerror.NewExecError(execerror.TypeInvalidInput, errors.New("missing weekday"))
+
+			if item.Date != nil {
+				err := schedule.Cycled.RemoveItemByDate(*item.Date, item.LessonNumber, item.Subgroup)
+				if err != nil {
+					logger.Error("Remove item error", "error", err)
+					return execerror.NewExecError(execerror.TypeInvalidInput, err)
+				}
+			} else {
+
+				if item.Weekday == nil {
+					return execerror.NewExecError(execerror.TypeInvalidInput, errors.New("missing weekday"))
+				}
+
+				if item.Weektype == nil {
+					return execerror.NewExecError(execerror.TypeInvalidInput, errors.New("missing weektype"))
+				}
+
+				err := schedule.Cycled.RemoveItem(*item.Weekday, item.LessonNumber, item.Subgroup, *item.Weektype)
+				if err != nil {
+					logger.Error("Remove item error", "error", err)
+					return execerror.NewExecError(execerror.TypeInvalidInput, err)
+				}
 			}
 
-			if item.Weektype == nil {
-				return execerror.NewExecError(execerror.TypeInvalidInput, errors.New("missing weektype"))
-			}
-
-			err := schedule.Cycled.RemoveItem(*item.Weekday, item.LessonNumber, item.Subgroup, *item.Weektype)
-			if err != nil {
-				logger.Error("Remove item error", "error", err)
-				return execerror.NewExecError(execerror.TypeInvalidInput, err)
-			}
 		case schedules.ScheduleTypeCalendar:
 			if item.Date == nil {
 				return execerror.NewExecError(execerror.TypeInvalidInput, errors.New("missing date"))
@@ -845,6 +885,7 @@ func (uc *ScheduleUsecase) UpdateItemInSchedule(ctx context.Context, scheduleID 
 			*input.Weektype,
 			input.LessonType,
 			cabinetValue,
+			nil,
 		)
 	case schedules.ScheduleTypeCalendar:
 		if input.Date == nil {
@@ -953,4 +994,20 @@ func scheduleToCycledScheduleDTO(schedule *schedules.Schedule, teachersMap map[u
 	}
 
 	return dto, nil
+}
+
+func (uc *ScheduleUsecase) GetAllDisciplines(ctx context.Context) ([]string, error) {
+	logger := uc.logger
+
+	disciplines, err := uc.repo.GetAllDisciplines(ctx)
+	if err != nil {
+		logger.Error("Get discipline error", "error", err)
+		if errors.Is(err, db.ErrorNotFound) {
+			return nil, execerror.NewExecError(execerror.TypeInvalidInput, errors.New("disciplines not found"))
+		}
+
+		return nil, execerror.NewExecError(execerror.TypeInternal, nil)
+	}
+
+	return disciplines, nil
 }
