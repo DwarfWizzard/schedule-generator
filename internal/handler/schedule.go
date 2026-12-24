@@ -28,7 +28,7 @@ type ScheduleUsecase interface {
 	RemoveItemsFromSchedule(ctx context.Context, scheduleID uuid.UUID, input []usecases.RemoveItemFromScheduleInput, user *users.User) error
 	RemovePracticesFromSchedule(ctx context.Context, scheduleID uuid.UUID, input []usecases.RemovePracticeFromSchedule, user *users.User) error
 	ExportSchedule(ctx context.Context, scheduleID uuid.UUID, format string, dst io.Writer, user *users.User) error
-	ExportCycledScheduleAsCalendar(ctx context.Context, scheduleID uuid.UUID, format string, dst io.Writer, user *users.User) error
+	ExportCycledScheduleAsCalendar(ctx context.Context, scheduleID uuid.UUID, format string, dst io.Writer, user *users.User, forMessenger bool) error
 	UpdateSchedule(ctx context.Context, input usecases.UpdateScheduleInput, user *users.User) (*usecases.UpdateScheduleOutput, error)
 	DeleteSchedule(ctx context.Context, scheduleID uuid.UUID, user *users.User) error
 	GetAllDisciplines(ctx context.Context) ([]string, error)
@@ -430,9 +430,10 @@ func (h *Handler) RemoveSchedulePractice(c echo.Context) error {
 }
 
 type ExportScheduleRequest struct {
-	ScheduleID uuid.UUID `param:"id"`
-	Format     string    `query:"format"`
-	AsCalendar bool      `query:"as_calendar"`
+	ScheduleID   uuid.UUID `param:"id"`
+	Format       string    `query:"format"`
+	AsCalendar   bool      `query:"as_calendar"`
+	ForMessenger bool      `query:"for_messenger"`
 }
 
 // ExportSchedule - GET /v1/schedules/:id/export
@@ -467,7 +468,7 @@ func (h *Handler) ExportSchedule(c echo.Context) error {
 
 	var exportErr error
 	if rq.AsCalendar {
-		exportErr = h.schedule.ExportCycledScheduleAsCalendar(ctx, rq.ScheduleID, rq.Format, buffer, user)
+		exportErr = h.schedule.ExportCycledScheduleAsCalendar(ctx, rq.ScheduleID, rq.Format, buffer, user, rq.ForMessenger)
 	} else {
 		exportErr = h.schedule.ExportSchedule(ctx, rq.ScheduleID, rq.Format, buffer, user)
 	}

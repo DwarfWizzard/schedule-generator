@@ -509,7 +509,7 @@ func (uc *ScheduleUsecase) ExportSchedule(ctx context.Context, scheduleID uuid.U
 		return execerror.NewExecError(execerror.TypeInternal, nil)
 	}
 
-	err = exp.Export(ctx, schedule, dst)
+	err = exp.Export(ctx, schedule, dst, false)
 	if err != nil {
 		logger.Error("Export schedule error", "error", err)
 		return execerror.NewExecError(execerror.TypeInternal, nil)
@@ -519,7 +519,7 @@ func (uc *ScheduleUsecase) ExportSchedule(ctx context.Context, scheduleID uuid.U
 }
 
 // ExportCycledScheduleAsCalendar
-func (uc *ScheduleUsecase) ExportCycledScheduleAsCalendar(ctx context.Context, scheduleID uuid.UUID, format string, dst io.Writer, user *users.User) error {
+func (uc *ScheduleUsecase) ExportCycledScheduleAsCalendar(ctx context.Context, scheduleID uuid.UUID, format string, dst io.Writer, user *users.User, forMessenger bool) error {
 	logger := uc.logger.With("schedule_id", scheduleID)
 
 	schedule, err := uc.repo.GetSchedule(ctx, scheduleID)
@@ -567,7 +567,7 @@ func (uc *ScheduleUsecase) ExportCycledScheduleAsCalendar(ctx context.Context, s
 		return execerror.NewExecError(execerror.TypeInternal, nil)
 	}
 
-	err = exp.Export(ctx, calendarSchedule, dst)
+	err = exp.Export(ctx, calendarSchedule, dst, forMessenger)
 	if err != nil {
 		logger.Error("Export schedule error", "error", err)
 		return execerror.NewExecError(execerror.TypeInternal, nil)
