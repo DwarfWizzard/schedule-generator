@@ -21,10 +21,6 @@ func (s *ScheduleService) ListScheduleItemByDate(schedule *CycledSchedule, educa
 		return nil, errors.New("invalid date")
 	}
 
-	if schedule.isPracticeDate(date) {
-		return nil, nil
-	}
-
 	offset := (int(educationStartDate.Weekday()) + 6) % 7
 	weekstart := educationStartDate.Truncate(24*time.Hour).AddDate(0, 0, -offset)
 
@@ -37,18 +33,48 @@ func (s *ScheduleService) ListScheduleItemByDate(schedule *CycledSchedule, educa
 	}
 
 	weekday := date.Weekday()
-	if weekday == time.Sunday {
-		return nil, nil
-	}
 
 	var result []ScheduleItem
 
-	dayItems := schedule.ListItemByWeekday(weekday)
-	for _, item := range dayItems {
-		if *item.Weektype == weekType || *item.Weektype == WeekTypeBoth {
-			item.Date = &date
-			item.Weeknum = &weekNumber
-			result = append(result, item)
+	if weekday != time.Sunday && !schedule.isPracticeDate(date) {
+		dayItems := schedule.ListItemByWeekday(weekday)
+		for _, item := range dayItems {
+			if item.Date != nil {
+				continue
+			}
+
+			if item.Weektype == nil {
+				continue
+			}
+
+			switch *item.Weektype {
+			case WeekTypeDateSpecific:
+				continue
+			default:
+				if *item.Weektype == weekType || *item.Weektype == WeekTypeBoth {
+					itemCopy := item
+					itemCopy.Date = &date
+					itemCopy.Weeknum = &weekNumber
+					result = append(result, itemCopy)
+				}
+			}
+		}
+	}
+
+	// Разовые занятия — ищутся по ВСЕМ дням недели, сравнение по дате
+	// гарантирует, что найдётся разовое занятие, даже если оно хранится
+	// под "неправильным" weekday из-за особенностей сохранения в БД
+	normalizedDate := date.Truncate(24 * time.Hour)
+	for _, dayItems := range schedule.Items {
+		for _, item := range dayItems {
+			if item.Date != nil {
+				itemNormalizedDate := item.Date.Truncate(24 * time.Hour)
+				if itemNormalizedDate.Equal(normalizedDate) {
+					itemCopy := item
+					itemCopy.Weeknum = &weekNumber
+					result = append(result, itemCopy)
+				}
+			}
 		}
 	}
 

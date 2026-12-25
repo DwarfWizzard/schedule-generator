@@ -68,6 +68,7 @@ func TestCycledSchedule_AddItem(t *testing.T) {
 		weektype      int8
 		lessonType    int8
 		cabinet       Cabinet
+		date          *time.Time
 	}
 
 	t.Run("invalid inputs", func(t *testing.T) {
@@ -218,6 +219,7 @@ func TestCycledSchedule_AddItem(t *testing.T) {
 					suitcase.weektype,
 					suitcase.lessonType,
 					suitcase.cabinet,
+					suitcase.result.Date,
 				)
 
 				if suitcase.err != nil {
@@ -496,6 +498,7 @@ func TestCycledSchedule_AddItem(t *testing.T) {
 					suitcase.existing.weektype,
 					suitcase.existing.lessonType,
 					suitcase.existing.cabinet,
+					suitcase.existing.date,
 				)
 				if err != nil {
 					t.Fatalf("unexpected error: %s", err)
@@ -511,6 +514,7 @@ func TestCycledSchedule_AddItem(t *testing.T) {
 					suitcase.conflicting.weektype,
 					suitcase.conflicting.lessonType,
 					suitcase.conflicting.cabinet,
+					suitcase.conflicting.date,
 				)
 				if !errors.Is(err, ErrItemConflict) {
 					if err == nil {

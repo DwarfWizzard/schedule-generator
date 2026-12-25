@@ -213,6 +213,7 @@ func (s *CycledSchedule) AddItem(
 	weektype int8,
 	lessonType int8,
 	cabinet Cabinet,
+	date *time.Time,
 ) error {
 	var argErr error
 
@@ -260,6 +261,7 @@ func (s *CycledSchedule) AddItem(
 		Weektype:      &wt,
 		LessonType:    lt,
 		Cabinet:       cabinet,
+		Date:          date,
 	}
 
 	if vErr := s.validateItem(&item); vErr != nil {
@@ -268,6 +270,80 @@ func (s *CycledSchedule) AddItem(
 
 	s.Items[item.Weekday] = append(s.Items[item.Weekday], item)
 
+	return nil
+}
+
+func (s *CycledSchedule) AddExtraItem(
+	discipline string,
+	teacherID uuid.UUID,
+	weekday time.Weekday,
+	date *time.Time,
+	studentsCount int16,
+	lessonNumber int8,
+	subgroup int8,
+	lessonType int8,
+	cabinet Cabinet,
+) error {
+
+	var argErr error
+
+	if lessonNumber < 0 {
+		argErr = errors.Join(argErr, errors.New("invalid lesson number"))
+	}
+
+	if subgroup < 0 {
+		argErr = errors.Join(argErr, errors.New("invalid subgroup"))
+	}
+
+	if weekday == time.Sunday {
+		argErr = errors.Join(argErr, errors.New("item can not be created for sunday"))
+	}
+
+	if studentsCount < 0 {
+		argErr = errors.Join(argErr, errors.New("invalid students count"))
+	}
+
+	if len(discipline) == 0 {
+		argErr = errors.Join(argErr, errors.New("empty discipline"))
+	}
+
+	lt, err := NewItemLessonType(lessonType)
+	if err != nil {
+		argErr = errors.Join(argErr, err)
+	}
+
+	if argErr != nil {
+		return errors.Join(ErrInvalidData, argErr)
+	}
+
+	if date == nil {
+		return errors.New("date is required for extra lesson")
+	}
+
+	if teacherID == uuid.Nil {
+		return errors.New("teacherID is required for extra lesson")
+	}
+
+	wt := WeekTypeDateSpecific
+
+	item := ScheduleItem{
+		Discipline:    discipline,
+		TeacherID:     teacherID,
+		Weekday:       weekday,
+		StudentsCount: studentsCount,
+		Date:          date,
+		LessonNumber:  lessonNumber,
+		Subgroup:      subgroup,
+		Weektype:      &wt,
+		LessonType:    lt,
+		Cabinet:       cabinet,
+	}
+
+	if s.Items == nil {
+		s.Items = make(map[time.Weekday][]ScheduleItem)
+	}
+
+	s.Items[weekday] = append(s.Items[weekday], item)
 	return nil
 }
 
@@ -321,6 +397,42 @@ func (s *CycledSchedule) RemoveItem(weekday time.Weekday, lessonNumber, subgroup
 	}
 
 	s.Items[weekday] = append(s.Items[weekday][:idx], s.Items[weekday][idx+1:]...)
+
+	return nil
+}
+
+func (s *CycledSchedule) RemoveItemByDate(date time.Time, lessonNumber, subgroup int8) error {
+	var argErr error
+
+	if lessonNumber < 0 {
+		argErr = errors.Join(argErr, errors.New("Invalid lesson number"))
+	}
+
+	if subgroup < 0 {
+		argErr = errors.Join(argErr, errors.New("Invalid subgroup"))
+	}
+
+	if argErr != nil {
+		return argErr
+	}
+
+	found := false
+	for weekday, items := range s.Items {
+		for i, item := range items {
+			if item.Date != nil && item.Date.Equal(date) && item.LessonNumber == lessonNumber && item.Subgroup == subgroup {
+				s.Items[weekday] = append(items[:i], items[i+1:]...)
+				found = true
+				break
+			}
+		}
+		if found {
+			break
+		}
+	}
+
+	if !found {
+		return errors.New("item not found")
+	}
 
 	return nil
 }
@@ -400,9 +512,9 @@ func CalendarScheduleFromCycled(eduGroupID uuid.UUID, semester int, cycled *Cycl
 
 	var items []ScheduleItem
 	for d := cycled.StartDate; !d.After(cycled.EndDate); d = d.AddDate(0, 0, 1) {
-		if d.Weekday() == time.Sunday || cycled.isPracticeDate(d) {
-			continue
-		}
+		// if d.Weekday() == time.Sunday || cycled.isPracticeDate(d) {
+		// 	continue
+		// }
 
 		dateItems, err := svc.ListScheduleItemByDate(cycled, educationStartDate, d)
 		if err != nil {

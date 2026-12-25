@@ -28,9 +28,11 @@ type ScheduleUsecase interface {
 	RemoveItemsFromSchedule(ctx context.Context, scheduleID uuid.UUID, input []usecases.RemoveItemFromScheduleInput, user *users.User) error
 	RemovePracticesFromSchedule(ctx context.Context, scheduleID uuid.UUID, input []usecases.RemovePracticeFromSchedule, user *users.User) error
 	ExportSchedule(ctx context.Context, scheduleID uuid.UUID, format string, dst io.Writer, user *users.User) error
-	ExportCycledScheduleAsCalendar(ctx context.Context, scheduleID uuid.UUID, format string, dst io.Writer, user *users.User, forMessenger bool) error
+	ExportCycledScheduleAsCalendar(ctx context.Context, scheduleID uuid.UUID, format string, dst io.Writer, user *users.User, forMessenger bool, isSession bool) error
+	ExportSessionAsCalendar(ctx context.Context, scheduleID uuid.UUID, format string, dst io.Writer, user *users.User, forMessenger bool, isSession bool) error
 	UpdateSchedule(ctx context.Context, input usecases.UpdateScheduleInput, user *users.User) (*usecases.UpdateScheduleOutput, error)
 	DeleteSchedule(ctx context.Context, scheduleID uuid.UUID, user *users.User) error
+	GetAllDisciplines(ctx context.Context) ([]string, error)
 }
 
 type ScheduleItem struct {
@@ -177,6 +179,8 @@ type AddScheduleItemRequest struct {
 	Weektype      *int8         `json:"weektype"`
 	LessonType    int8          `json:"lesson_type"`
 	CabinetID     uuid.UUID     `json:"cabinet_id"`
+	IsUnscheduled *bool         `json:"is_unscheduled"`
+	Date          *time.Time    `json:"date"`
 }
 
 // AddScheduleItem - POST /v1/schedules/:id/items
@@ -212,6 +216,8 @@ func (h *Handler) AddScheduleItem(c echo.Context) error {
 			Weektype:      item.Weektype,
 			LessonType:    item.LessonType,
 			CabinetID:     item.CabinetID,
+			IsUnscheduled: item.IsUnscheduled,
+			Date:          item.Date,
 		}
 	}
 
@@ -325,6 +331,7 @@ type RemoveScheduleItemRequest struct {
 	LessonNumber int8          `json:"lesson_number"`
 	Subgroup     int8          `json:"subgroup"`
 	Weektype     *int8         `json:"weektype"`
+	Date         *time.Time    `json:"date"`
 }
 
 // RemoveScheduleItem - DELETE /v1/schedules/:id/items
@@ -355,6 +362,7 @@ func (h *Handler) RemoveScheduleItem(c echo.Context) error {
 			LessonNumber: item.LessonNumber,
 			Subgroup:     item.Subgroup,
 			Weektype:     item.Weektype,
+			Date:         item.Date,
 		}
 	}
 
@@ -427,6 +435,7 @@ type ExportScheduleRequest struct {
 	Format       string    `query:"format"`
 	AsCalendar   bool      `query:"as_calendar"`
 	ForMessenger bool      `query:"for_messenger"`
+	IsSession    bool      `query:"is_session"`
 }
 
 // ExportSchedule - GET /v1/schedules/:id/export
@@ -460,8 +469,10 @@ func (h *Handler) ExportSchedule(c echo.Context) error {
 	buffer.Write([]byte{0xEF, 0xBB, 0xBF}) // bom
 
 	var exportErr error
-	if rq.AsCalendar {
-		exportErr = h.schedule.ExportCycledScheduleAsCalendar(ctx, rq.ScheduleID, rq.Format, buffer, user, rq.ForMessenger)
+	if rq.IsSession {
+		exportErr = h.schedule.ExportSessionAsCalendar(ctx, rq.ScheduleID, rq.Format, buffer, user, rq.ForMessenger, rq.IsSession)
+	} else if rq.AsCalendar {
+		exportErr = h.schedule.ExportCycledScheduleAsCalendar(ctx, rq.ScheduleID, rq.Format, buffer, user, rq.ForMessenger, rq.IsSession)
 	} else {
 		exportErr = h.schedule.ExportSchedule(ctx, rq.ScheduleID, rq.Format, buffer, user)
 	}
@@ -555,6 +566,18 @@ func (h *Handler) UpdateSchedule(c echo.Context) error {
 	}
 
 	return WrapResponse(http.StatusOK, scheduleDTOtoView(out.ScheduleDTO, out.EduGroupNumber)).Send(c)
+}
+
+func (h *Handler) GetAllDisciplines(c echo.Context) error {
+	ctx := c.Request().Context()
+
+	disciplines, err := h.schedule.GetAllDisciplines(ctx)
+	if err != nil {
+		h.logger.Error("Get all disciplines error", "error", err)
+		return err
+	}
+
+	return WrapResponse(http.StatusOK, disciplines).Send(c)
 }
 
 func scheduleDTOtoView(dto usecases.ScheduleDTO, eduGroupNumber string) Schedule {

@@ -13,4 +13,6 @@ type Repository interface {
 	ListScheduleByFaculty(ctx context.Context, facultyID uuid.UUID) ([]Schedule, error)
 	SaveSchedule(ctx context.Context, schedule *Schedule) error
 	DeleteSchedule(ctx context.Context, id uuid.UUID) error
+
+	GetAllDisciplines(ctx context.Context) ([]string, error)
 }

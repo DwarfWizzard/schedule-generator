@@ -66,7 +66,7 @@ var excludedDates = map[string]struct{}{
 	"12-31": {},
 }
 
-type scheduleItemHandler func(ctx context.Context, groupNumber string, item schedules.ScheduleItem, forMessenger bool) ([]string, error)
+type scheduleItemHandler func(ctx context.Context, groupNumber string, item schedules.ScheduleItem, forMessenger bool, isSession bool) ([]string, error)
 
 type csvExporter struct {
 	repo      ExporterRepository
@@ -74,7 +74,7 @@ type csvExporter struct {
 	logger    *slog.Logger
 }
 
-func (exp *csvExporter) Export(ctx context.Context, schedule *schedules.Schedule, dst io.Writer, forMessenger bool) error {
+func (exp *csvExporter) Export(ctx context.Context, schedule *schedules.Schedule, dst io.Writer, forMessenger bool, isSession bool) error {
 	var header []string
 	var handler scheduleItemHandler
 	var listItems []schedules.ScheduleItem
@@ -114,10 +114,14 @@ func (exp *csvExporter) Export(ctx context.Context, schedule *schedules.Schedule
 			}
 		}
 
-		row, err := handler(ctx, group.Number, item, forMessenger)
+		row, err := handler(ctx, group.Number, item, forMessenger, isSession)
 		if err != nil {
 			logger.Error("Handler schedule item error", "error", err)
 			return err
+		}
+
+		if row == nil {
+			continue
 		}
 
 		stream.Write(row)
@@ -127,7 +131,7 @@ func (exp *csvExporter) Export(ctx context.Context, schedule *schedules.Schedule
 	return nil
 }
 
-func (exp *csvExporter) cycledScheduleItemHandler(ctx context.Context, groupNumber string, item schedules.ScheduleItem, _ bool) ([]string, error) {
+func (exp *csvExporter) cycledScheduleItemHandler(ctx context.Context, groupNumber string, item schedules.ScheduleItem, _ bool, _ bool) ([]string, error) {
 	var weekType string
 
 	if item.Weektype != nil {
@@ -136,6 +140,8 @@ func (exp *csvExporter) cycledScheduleItemHandler(ctx context.Context, groupNumb
 			weekType = "Ч"
 		case schedules.WeekTypeUneven:
 			weekType = "Н"
+		case schedules.WeekTypeDateSpecific:
+			weekType = "По дате"
 		default:
 			//leave weektype empty
 		}
@@ -179,7 +185,10 @@ func (exp *csvExporter) cycledScheduleItemHandler(ctx context.Context, groupNumb
 	}, nil
 }
 
-func (exp *csvExporter) calendarScheduleItemHandler(ctx context.Context, groupNumber string, item schedules.ScheduleItem, forMessenger bool) ([]string, error) {
+func (exp *csvExporter) calendarScheduleItemHandler(ctx context.Context, groupNumber string, item schedules.ScheduleItem, forMessenger bool, isSession bool) ([]string, error) {
+	if isSession && schedules.ItemTypeExam != item.LessonType {
+		return nil, nil
+	}
 	var subgroup string
 	if item.Subgroup > 0 {
 		subgroup = strconv.FormatInt(int64(item.Subgroup), 10)
