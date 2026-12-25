@@ -315,7 +315,6 @@ func (uc *ScheduleUsecase) AddItemsToSchedule(ctx context.Context, scheduleID uu
 			if errors.Is(err, db.ErrorNotFound) {
 				return execerror.NewExecError(execerror.TypeInvalidInput, fmt.Errorf("cabinet %s not found", item.CabinetID))
 			}
-
 			return execerror.NewExecError(execerror.TypeInternal, nil)
 		}
 
@@ -509,7 +508,7 @@ func (uc *ScheduleUsecase) ExportSchedule(ctx context.Context, scheduleID uuid.U
 		return execerror.NewExecError(execerror.TypeInternal, nil)
 	}
 
-	err = exp.Export(ctx, schedule, dst, false)
+	err = exp.Export(ctx, schedule, dst, false, false)
 	if err != nil {
 		logger.Error("Export schedule error", "error", err)
 		return execerror.NewExecError(execerror.TypeInternal, nil)
@@ -519,7 +518,7 @@ func (uc *ScheduleUsecase) ExportSchedule(ctx context.Context, scheduleID uuid.U
 }
 
 // ExportCycledScheduleAsCalendar
-func (uc *ScheduleUsecase) ExportCycledScheduleAsCalendar(ctx context.Context, scheduleID uuid.UUID, format string, dst io.Writer, user *users.User, forMessenger bool) error {
+func (uc *ScheduleUsecase) ExportCycledScheduleAsCalendar(ctx context.Context, scheduleID uuid.UUID, format string, dst io.Writer, user *users.User, forMessenger bool, isSession bool) error {
 	logger := uc.logger.With("schedule_id", scheduleID)
 
 	schedule, err := uc.repo.GetSchedule(ctx, scheduleID)
@@ -567,9 +566,63 @@ func (uc *ScheduleUsecase) ExportCycledScheduleAsCalendar(ctx context.Context, s
 		return execerror.NewExecError(execerror.TypeInternal, nil)
 	}
 
-	err = exp.Export(ctx, calendarSchedule, dst, forMessenger)
+	err = exp.Export(ctx, calendarSchedule, dst, forMessenger, false)
 	if err != nil {
 		logger.Error("Export schedule error", "error", err)
+		return execerror.NewExecError(execerror.TypeInternal, nil)
+	}
+
+	return nil
+}
+
+// ExportSessionAsCalendar
+func (uc *ScheduleUsecase) ExportSessionAsCalendar(ctx context.Context, scheduleID uuid.UUID, format string, dst io.Writer, user *users.User, forMessenger bool, isSession bool) error {
+	logger := uc.logger.With("schedule_id", scheduleID)
+
+	schedule, err := uc.repo.GetSchedule(ctx, scheduleID)
+	if err != nil {
+		logger.Error("Get schedule error", "error", err)
+		if errors.Is(err, db.ErrorNotFound) {
+			return execerror.NewExecError(execerror.TypeInvalidInput, errors.New("schedule not found"))
+		}
+		return execerror.NewExecError(execerror.TypeInternal, nil)
+	}
+
+	if ok, err := uc.authSvc.HaveAccessToSchedule(ctx, schedule, user); err != nil {
+		logger.Error("Check access to schedule error", "error", err)
+		return execerror.NewExecError(execerror.TypeInternal, nil)
+	} else if !ok {
+		return execerror.NewExecError(execerror.TypeForbbiden, errors.New("user does not have access to schedule"))
+	}
+
+	if schedule.Type != schedules.ScheduleTypeCycled {
+		return execerror.NewExecError(execerror.TypeInvalidInput, errors.New("schedule is not cycled"))
+	}
+
+	group, err := uc.repo.GetEduGroup(ctx, schedule.EduGroupID)
+	if err != nil {
+		logger.Error("Get schedule edu group error", "error", err)
+		return execerror.NewExecError(execerror.TypeInternal, nil)
+	}
+
+	calendarSchedule, err := schedules.CalendarScheduleFromCycled(schedule.EduGroupID, schedule.Semester, schedule.Cycled, group.GetEducationStartDateBySemester(schedule.Semester))
+	if err != nil {
+		logger.Error("Make calendar from cycled schedule error", "error", err)
+		return execerror.NewExecError(execerror.TypeInvalidInput, err)
+	}
+
+	exp, err := uc.exporter.ByFormat(format)
+	if err != nil {
+		logger.Error("Get exporter by format error", "error", err)
+		if errors.Is(err, exporter.ErrUnknownFormat) {
+			return execerror.NewExecError(execerror.TypeInvalidInput, err)
+		}
+		return execerror.NewExecError(execerror.TypeInternal, nil)
+	}
+
+	err = exp.Export(ctx, calendarSchedule, dst, forMessenger, isSession)
+	if err != nil {
+		logger.Error("Export session error", "error", err)
 		return execerror.NewExecError(execerror.TypeInternal, nil)
 	}
 

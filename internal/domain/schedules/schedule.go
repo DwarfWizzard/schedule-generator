@@ -512,9 +512,9 @@ func CalendarScheduleFromCycled(eduGroupID uuid.UUID, semester int, cycled *Cycl
 
 	var items []ScheduleItem
 	for d := cycled.StartDate; !d.After(cycled.EndDate); d = d.AddDate(0, 0, 1) {
-		if d.Weekday() == time.Sunday || cycled.isPracticeDate(d) {
-			continue
-		}
+		// if d.Weekday() == time.Sunday || cycled.isPracticeDate(d) {
+		// 	continue
+		// }
 
 		dateItems, err := svc.ListScheduleItemByDate(cycled, educationStartDate, d)
 		if err != nil {

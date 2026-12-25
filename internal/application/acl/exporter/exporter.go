@@ -10,7 +10,7 @@ import (
 var ErrUnknownFormat = errors.New("unimplemented export format")
 
 type Exporter interface {
-	Export(ctx context.Context, schedule *schedules.Schedule, dst io.Writer, forMessenger bool) error
+	Export(ctx context.Context, schedule *schedules.Schedule, dst io.Writer, forMessenger bool, isSession bool) error
 }
 
 type Factory interface {
