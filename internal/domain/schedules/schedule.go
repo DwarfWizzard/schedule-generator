@@ -537,6 +537,40 @@ func CalendarScheduleFromCycled(eduGroupID uuid.UUID, semester int, cycled *Cycl
 	}, nil
 }
 
+// CalendarScheduleFromCycledForSession
+func CalendarScheduleFromCycledForSession(eduGroupID uuid.UUID, semester int, cycled *CycledSchedule) (*Schedule, error) {
+	id := uuid.New()
+
+	if cycled == nil {
+		return nil, errors.New("nil cycled schedule")
+	}
+
+	var items []ScheduleItem
+
+	for _, dayItems := range cycled.Items {
+		for _, item := range dayItems {
+			if item.LessonType == ItemTypeExam ||
+				item.LessonType == ItemTypeCredit ||
+				item.LessonType == ItemTypeGradedCredit {
+
+				if item.Date != nil {
+					items = append(items, item)
+				}
+			}
+		}
+	}
+
+	return &Schedule{
+		ID:         id,
+		EduGroupID: eduGroupID,
+		Semester:   semester,
+		Type:       ScheduleTypeCalendar,
+		Calendar: &CalendarSchedule{
+			Items: items,
+		},
+	}, nil
+}
+
 // ListItem returns ScheduleItem array
 func (s CalendarSchedule) ListItem() []ScheduleItem {
 	return s.Items

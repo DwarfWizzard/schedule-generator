@@ -186,8 +186,12 @@ func (exp *csvExporter) cycledScheduleItemHandler(ctx context.Context, groupNumb
 }
 
 func (exp *csvExporter) calendarScheduleItemHandler(ctx context.Context, groupNumber string, item schedules.ScheduleItem, forMessenger bool, isSession bool) ([]string, error) {
-	if isSession && schedules.ItemTypeExam != item.LessonType {
-		return nil, nil
+	if isSession {
+		if item.LessonType != schedules.ItemTypeExam &&
+			item.LessonType != schedules.ItemTypeCredit &&
+			item.LessonType != schedules.ItemTypeGradedCredit {
+			return nil, nil
+		}
 	}
 	var subgroup string
 	if item.Subgroup > 0 {
@@ -279,6 +283,10 @@ func formLessonType(lessonType schedules.ItemLessonType) (string, error) {
 		return "сем.", nil
 	case schedules.ItemTypeExam:
 		return "экз.", nil
+	case schedules.ItemTypeCredit:
+		return "зач.", nil
+	case schedules.ItemTypeGradedCredit:
+		return "зач. с оценкой", nil
 	case schedules.ItemTypeLaboratory:
 		return "лаб.", nil
 	default:
