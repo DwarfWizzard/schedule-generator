@@ -44,6 +44,8 @@ const (
 	ItemTypePractice
 	ItemTypeSeminar
 	ItemTypeExam
+	ItemTypeCredit
+	ItemTypeGradedCredit
 	ItemTypeLaboratory
 )
 
@@ -52,6 +54,8 @@ var lessonTypeNames = []string{
 	"practice",
 	"seminar",
 	"exam",
+	"credit",
+	"graded_credit",
 	"laboratory",
 }
 

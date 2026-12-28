@@ -575,8 +575,8 @@ func (uc *ScheduleUsecase) ExportCycledScheduleAsCalendar(ctx context.Context, s
 	return nil
 }
 
-// ExportSessionAsCalendar
-func (uc *ScheduleUsecase) ExportSessionAsCalendar(ctx context.Context, scheduleID uuid.UUID, format string, dst io.Writer, user *users.User, forMessenger bool, isSession bool) error {
+// ExportSessionAsCalendar - экспорт только экзаменов/зачётов без ограничений по датам
+func (uc *ScheduleUsecase) ExportSessionAsCalendar(ctx context.Context, scheduleID uuid.UUID, format string, dst io.Writer, user *users.User, forMessenger bool) error {
 	logger := uc.logger.With("schedule_id", scheduleID)
 
 	schedule, err := uc.repo.GetSchedule(ctx, scheduleID)
@@ -599,15 +599,9 @@ func (uc *ScheduleUsecase) ExportSessionAsCalendar(ctx context.Context, schedule
 		return execerror.NewExecError(execerror.TypeInvalidInput, errors.New("schedule is not cycled"))
 	}
 
-	group, err := uc.repo.GetEduGroup(ctx, schedule.EduGroupID)
+	calendarSchedule, err := schedules.CalendarScheduleFromCycledForSession(schedule.EduGroupID, schedule.Semester, schedule.Cycled)
 	if err != nil {
-		logger.Error("Get schedule edu group error", "error", err)
-		return execerror.NewExecError(execerror.TypeInternal, nil)
-	}
-
-	calendarSchedule, err := schedules.CalendarScheduleFromCycled(schedule.EduGroupID, schedule.Semester, schedule.Cycled, group.GetEducationStartDateBySemester(schedule.Semester))
-	if err != nil {
-		logger.Error("Make calendar from cycled schedule error", "error", err)
+		logger.Error("Make calendar from cycled schedule for session error", "error", err)
 		return execerror.NewExecError(execerror.TypeInvalidInput, err)
 	}
 
@@ -620,7 +614,7 @@ func (uc *ScheduleUsecase) ExportSessionAsCalendar(ctx context.Context, schedule
 		return execerror.NewExecError(execerror.TypeInternal, nil)
 	}
 
-	err = exp.Export(ctx, calendarSchedule, dst, forMessenger, isSession)
+	err = exp.Export(ctx, calendarSchedule, dst, forMessenger, true)
 	if err != nil {
 		logger.Error("Export session error", "error", err)
 		return execerror.NewExecError(execerror.TypeInternal, nil)
